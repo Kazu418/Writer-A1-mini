@@ -1,6 +1,7 @@
 """Registered handwritten variants with deterministic per-occurrence selection."""
 from collections import Counter
 from hashlib import sha256
+from importlib.resources import files
 import gzip
 import json
 import math
@@ -63,8 +64,11 @@ def normalize(char, paths):
 
 
 class StrokeLibrary:
-    def __init__(self, path, seed=0):
-        payload = gzip.decompress(path.read_bytes()) if path.suffix=='.gz' else path.read_bytes()
+    def __init__(self, path=None, seed=0):
+        source = path if path is not None else files('plotnote').joinpath('data', 'writer-strokes.json.gz')
+        payload = source.read_bytes()
+        if source.name.endswith('.gz'):
+            payload = gzip.decompress(payload)
         data=json.loads(payload)
         if data['format']!=FORMAT:
             raise ValueError('Unknown stroke library')

@@ -39,26 +39,17 @@ sh scripts/bootstrap.sh
   --output deliveries/example-note.zip
 ```
 
-## ストローク字庫を使う
+## 手書き風のストロークPDFを作る
 
-公開字庫には Tomoe と Handwritten Stroke LOD 由来の **3,009種類・3,145字形**を収録しています。複数の字形がある文字は、同じ字形が続かないように選びます。選び方はシードで再現できます。標準中心線で補った文字は、変換結果の `font_usage.standard` に文字別の件数が出ます。
-
-```sh
-./plotnote convert examples/japanese-note.pdf \
-  --stroke-library src/plotnote/data/writer-strokes.json.gz \
-  --stroke-seed 12600 -o jobs/input-preview
-```
-
-文字を抽出できるPDFは、元のページ配置を保ちながら筆記ストロークに変換できます。本文では字間・文字サイズ・行頭・上下位置をわずかに変えます。同じ段落内に続きの行と空きがある場合は、行を増やさずに折り返し位置を調整します。本文の行頭にある小さな円形の箇条書きマーカーも筆記ストロークに変換します。回路図や数式では元の整列を優先します。
+PDFの変換では、手書き風の配置と同梱字庫が既定です。公開字庫には Tomoe と Handwritten Stroke LOD 由来の **3,009種類・3,145字形**を収録しています。複数字形を使い分け、本文の文字サイズ・字間・行頭・折り返しを調整します。円形の箇条書きマーカーは筆記ストロークにし、回路図や数式の整列は優先して保ちます。
 
 ```sh
-.venv/bin/python scripts/render_stroke_document.py \
-  input.pdf src/plotnote/data/writer-strokes.json.gz jobs/stroke-preview
+./plotnote convert input.pdf -o jobs/stroke-preview
 ```
 
-`stroke-preview.pdf` が筆記軌跡のプレビューです。`font-usage.json` には字形の出典、標準字形で補った箇所、A1 miniの固定描画窓から外れる文字数が出ます。実機用の納品に進むときは、各面を所定の2タイルに配置し、[固定の納品手順](docs/FRIEND_WORKFLOW.md)でG-codeと実寸プレビューを検証してください。
+`stroke-preview.pdf` は実際の線で描いたプレビューです。`font-usage.json` には、標準字形で補った文字と、A1 miniの固定描画窓から外れる文字の件数を記録します。180 × 180 mm以内のPDFではSVGや筆順プレビューも出力します。A4の実機用ファイルは、各面を2タイルに配置してから [固定の納品手順](docs/FRIEND_WORKFLOW.md) で生成・検証してください。
 
-公開字庫の帰属と変換内容は [第三者素材の表示](THIRD_PARTY_NOTICES.md) を参照してください。
+標準中心線と元の文字配置を使う場合は `--standard-font`、手元の完成字庫を使う場合は `--stroke-library /path/to/library.json` を付けます。`--stroke-seed` を変更すると、別の再現可能な字形の組み合わせになります。公開字庫の出典は [第三者素材の表示](THIRD_PARTY_NOTICES.md) を参照してください。
 
 ## 実機の制約と確認状況
 
