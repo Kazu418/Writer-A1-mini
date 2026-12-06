@@ -11,6 +11,16 @@ from .model import PlotNoteError
 
 
 _personal = ContextVar('plotnote_personal_font', default=None)
+_registered = ContextVar('plotnote_registered_font', default=None)
+
+
+@contextmanager
+def use_registered_font(library):
+    token = _registered.set(library)
+    try:
+        yield
+    finally:
+        _registered.reset(token)
 
 
 _METRIC_RANK = {'source_line_reference': 0, 'estimated_source_line': 1}
@@ -43,9 +53,11 @@ def use_personal_font(library, standard_fallback=''):
 def use_standard_font():
     """Temporarily use the bundled standard centerline glyphs, even inside a personal-font context."""
     token = _personal.set(None)
+    registered = _registered.set(None)
     try:
         yield
     finally:
+        _registered.reset(registered)
         _personal.reset(token)
 
 
@@ -111,6 +123,10 @@ def _personal_glyph(char, glyphs, cache):
 
 
 def glyph_paths(char):
+    registered = _registered.get()
+    if registered is not None and not char.isspace():
+        paths, _ = registered.pick(char)
+        return [p if len(p)>1 else [p[0],(p[0][0]+.008,p[0][1])] for p in paths]
     personal = _personal.get()
     if personal is not None and not char.isspace():
         glyphs, fallback, cache = personal

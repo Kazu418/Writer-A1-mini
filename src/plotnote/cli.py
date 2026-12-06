@@ -6,13 +6,14 @@ from contextlib import nullcontext
 import sys
 from . import __version__
 from .artifacts import write_artifacts
-from .fonts import glyph_paths, datasets, SYMBOLS, GREEK, SUPERSCRIPT, SUBSCRIPT, use_personal_font
+from .fonts import glyph_paths, datasets, SYMBOLS, GREEK, SUPERSCRIPT, SUBSCRIPT, use_personal_font, use_registered_font
 from .gcode import generate, effective_profile
 from .model import PlotNoteError, Page, Stroke
 from .package import build_package, read_package
 from .pdf_input import load_pdf
 from .profile import Profile
 from .svg_input import parse_svg
+from .stroke_library import StrokeLibrary
 from .validate import validate_gcode
 
 
@@ -89,7 +90,10 @@ def parser():
     for name in ("inspect", "convert", "export"):
         s = sub.add_parser(name)
         s.add_argument("input", type=Path)
-        s.add_argument('--personal-font', type=Path, help='確認済み本人筆跡の字庫（PDF文字用、欠字はエラー）')
+        choices = s.add_mutually_exclusive_group()
+        choices.add_argument('--stroke-library', type=Path, help='登録済みの複数字形ストローク字庫')
+        s.add_argument('--stroke-seed', type=int, default=12600, help='字形選択のシード')
+        choices.add_argument('--personal-font', type=Path, help='確認済み本人筆跡の字庫（PDF文字用、欠字はエラー）')
         if name != "inspect":
             s.add_argument(
                 "-o", "--output", required=True, type=Path, help="新規出力ディレクトリ"
@@ -132,16 +136,22 @@ def run(args):
     if args.command in ("inspect", "convert", "export"):
         font_path = getattr(args, 'personal_font', None)
         context = use_personal_font(json.loads(font_path.read_text())) if font_path else nullcontext()
+        library = StrokeLibrary(args.stroke_library, args.stroke_seed) if args.stroke_library else None
+        if library is not None:
+            context = use_registered_font(library)
         with context:
             pages = load_input(args.input)
+        font_stats = ({"font_usage": {"sources": dict(library.uses),
+                                      "standard": dict(library.standard)}} if library is not None else {})
         if args.command == "inspect":
-            return {"valid": True, "pages": [p.summary() for p in pages]}
+            return {"valid": True, "pages": [p.summary() for p in pages], **font_stats}
         if args.command == "convert":
             if not 0.05 <= args.pen_width <= 2:
                 raise PlotNoteError("Pen width must be 0.05..2 mm")
             return {
                 "output": str(write_artifacts(pages, args.output, args.pen_width)),
                 "pages": len(pages),
+                **font_stats,
             }
         return {
             "output": str(
@@ -154,6 +164,7 @@ def run(args):
                 )
             ),
             "pages": len(pages),
+            **font_stats,
         }
     if args.command == "profile":
         if args.action == "init":

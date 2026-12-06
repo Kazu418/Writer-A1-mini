@@ -39,19 +39,26 @@ sh scripts/bootstrap.sh
   --output deliveries/example-note.zip
 ```
 
-## 変換器について
+## ストローク字庫を使う
 
-日本語はKanjiVG、英数字・ギリシャ文字はHersheyの中心線を使い、文字の輪郭を二重になぞらず描きます。文字を抽出できるPDF、線で構成されたSVGに対応します。本人のGoodnotes軌跡から作った字庫を使う経路もあります。文字・図表・数式を正しく構造化する作業はAgentが行います。
+公開字庫には Tomoe と Handwritten Stroke LOD 由来の **3,009種類・3,145字形**を収録しています。複数の字形がある文字は、同じ字形が続かないように選びます。選び方はシードで再現できます。標準中心線で補った文字は、変換結果の `font_usage.standard` に文字別の件数が出ます。
 
 ```sh
-./plotnote doctor
-./plotnote fonts --check '三角関数 αβ ∫ √ x²'
-./plotnote inspect examples/japanese-note.pdf
-./plotnote convert examples/japanese-note.pdf -o jobs/input-preview
-./plotnote serve
+./plotnote convert examples/japanese-note.pdf \
+  --stroke-library src/plotnote/data/writer-strokes.json.gz \
+  --stroke-seed 12600 -o jobs/input-preview
 ```
 
-`PlotNote.command` はローカル画面を起動します。汎用画面と `plotnote export` は別寸法/別プロファイルも扱う開発用機能を含みます。**この所有者への新しい納品物は、固定プロファイルを強制する `scripts/prepare_handoff.py` を使います。** 初期の148mm角テンプレートを、現在のA4二回印刷の正本と混同しないでください。
+文字を抽出できるPDFは、元のページ配置を保ちながら筆記ストロークに変換できます。本文では字間・文字サイズ・行頭・上下位置をわずかに変えます。同じ段落内に続きの行と空きがある場合は、行を増やさずに折り返し位置を調整します。回路図や数式では元の整列を優先します。
+
+```sh
+.venv/bin/python scripts/render_stroke_document.py \
+  input.pdf src/plotnote/data/writer-strokes.json.gz jobs/stroke-preview
+```
+
+`stroke-preview.pdf` が筆記軌跡のプレビューです。`font-usage.json` には字形の出典、標準字形で補った箇所、A1 miniの固定描画窓から外れる文字数が出ます。実機用の納品に進むときは、各面を所定の2タイルに配置し、[固定の納品手順](docs/FRIEND_WORKFLOW.md)でG-codeと実寸プレビューを検証してください。
+
+公開字庫の帰属と変換内容は [第三者素材の表示](THIRD_PARTY_NOTICES.md) を参照してください。
 
 ## 実機の制約と確認状況
 
@@ -71,7 +78,7 @@ A4の各面を2回、両面なら計4回に分け、毎回紙を所定の端へ�
 .venv/bin/python -m pytest -q
 ```
 
-多くの原稿・字庫・実験履歴も共有用に保管しています。容量の大きい資料の復元と、履歴/現行データの区別は [FILE_MAP.md](docs/FILE_MAP.md) を読んでください。実機接続用の認証情報は含めません。
+公開字庫の利用に、旧アーカイブの復元は不要です。入力原本、筆記収集データ、接続情報は手元で管理してください。
 
 ## ライセンス
 
