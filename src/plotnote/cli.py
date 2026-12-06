@@ -10,7 +10,7 @@ from . import __version__
 from .artifacts import write_artifacts
 from .fonts import glyph_paths, datasets, SYMBOLS, GREEK, SUPERSCRIPT, SUBSCRIPT, use_personal_font, use_registered_font
 from .gcode import generate, effective_profile
-from .handwritten_pdf import render as render_handwritten_pdf
+from .handwritten_pdf import open_pdf, render as render_handwritten_pdf
 from .model import PlotNoteError, Page, Stroke
 from .package import build_package, read_package
 from .pdf_input import load_pdf
@@ -137,15 +137,11 @@ def parser():
 
 
 def convert_handwritten_pdf(args, library):
-    import fitz
-
     if not .05 <= args.pen_width <= 2:
         raise PlotNoteError("Pen width must be 0.05..2 mm")
     if args.output.exists():
         raise PlotNoteError(f"Output already exists: {args.output}")
-    with fitz.open(args.input) as document:
-        if not document.is_pdf or document.needs_pass or not 0 < len(document) <= 200:
-            raise PlotNoteError("Input must be an unencrypted PDF of 1 to 200 pages")
+    with open_pdf(args.input) as document:
         fits_tile = all(max(page.rect.width,page.rect.height)*25.4/72 <= 180.001
                         for page in document)
     # Publish only complete output. Regular-size pages keep the legacy SVG/PNG
@@ -181,8 +177,7 @@ def run(args):
         if library is not None:
             context = use_registered_font(library)
         if args.command == 'export' and use_default:
-            import fitz
-            with fitz.open(args.input) as source:
+            with open_pdf(args.input) as source:
                 if any(max(page.rect.width,page.rect.height)*25.4/72 > 180.001 for page in source):
                     raise PlotNoteError("A1 mini export requires tile-sized pages; prepare the two A4 tiling passes first")
             with tempfile.TemporaryDirectory() as temp:

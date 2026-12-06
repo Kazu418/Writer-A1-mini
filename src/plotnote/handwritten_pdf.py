@@ -10,6 +10,7 @@ import re
 import fitz
 
 from .handoff import CONTRACT
+from .model import PlotNoteError
 from .stroke_library import StrokeLibrary, bounds
 
 BOX={'─':'LR','│':'UD','┌':'RD','┐':'LD','└':'RU','┘':'LU','┬':'LRD','┴':'LRU','├':'UDR'}
@@ -176,6 +177,17 @@ def list_bullets(page):
             yield rect,fill
 
 
+def open_pdf(source):
+    try:
+        document = fitz.open(source)
+    except (OSError, RuntimeError, ValueError) as error:
+        raise PlotNoteError(f"Cannot open PDF: {error}") from error
+    if not document.is_pdf or document.needs_pass or not 0 < len(document) <= 200:
+        document.close()
+        raise PlotNoteError("Input must be an unencrypted PDF of 1 to 200 pages")
+    return document
+
+
 def render(source,target,library,seed):
     report=[]
     fixed=CONTRACT
@@ -184,7 +196,7 @@ def render(source,target,library,seed):
     x=fixed['a4_window_x_mm']
     allowed=[fitz.Rect(x*pt_per_mm,y*pt_per_mm,(x+width)*pt_per_mm,(y+height)*pt_per_mm)
              for y in fixed['a4_window_y_mm']]
-    with fitz.open(source) as document:
+    with open_pdf(source) as document:
         for page in document:
             if list(page.annots() or []) or list(page.widgets() or []):
                 raise ValueError(f"Page {page.number+1}: annotations and form fields must be flattened first")
