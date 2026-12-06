@@ -2,17 +2,21 @@ import argparse
 from dataclasses import asdict
 import json
 from pathlib import Path
+import shutil
+import tempfile
 from contextlib import nullcontext
 import sys
 from . import __version__
 from .artifacts import write_artifacts
-from .fonts import glyph_paths, datasets, SYMBOLS, GREEK, SUPERSCRIPT, SUBSCRIPT, use_personal_font
+from .fonts import glyph_paths, datasets, SYMBOLS, GREEK, SUPERSCRIPT, SUBSCRIPT, use_personal_font, use_registered_font
 from .gcode import generate, effective_profile
+from .handwritten_pdf import open_pdf, render as render_handwritten_pdf
 from .model import PlotNoteError, Page, Stroke
 from .package import build_package, read_package
 from .pdf_input import load_pdf
 from .profile import Profile
 from .svg_input import parse_svg
+from .stroke_library import StrokeLibrary
 from .validate import validate_gcode
 
 
@@ -89,7 +93,11 @@ def parser():
     for name in ("inspect", "convert", "export"):
         s = sub.add_parser(name)
         s.add_argument("input", type=Path)
-        s.add_argument('--personal-font', type=Path, help='確認済み本人筆跡の字庫（PDF文字用、欠字はエラー）')
+        choices = s.add_mutually_exclusive_group()
+        choices.add_argument('--standard-font', action='store_true', help='従来の標準字形と元の文字配置を使用')
+        choices.add_argument('--stroke-library', type=Path, help='登録済みの複数字形ストローク字庫')
+        s.add_argument('--stroke-seed', type=int, default=12600, help='字形選択のシード')
+        choices.add_argument('--personal-font', type=Path, help='確認済み本人筆跡の字庫（PDF文字用、欠字はエラー）')
         if name != "inspect":
             s.add_argument(
                 "-o", "--output", required=True, type=Path, help="新規出力ディレクトリ"
@@ -128,20 +136,68 @@ def parser():
     return p
 
 
+def convert_handwritten_pdf(args, library):
+    if not .05 <= args.pen_width <= 2:
+        raise PlotNoteError("Pen width must be 0.05..2 mm")
+    if args.output.exists():
+        raise PlotNoteError(f"Output already exists: {args.output}")
+    with open_pdf(args.input) as document:
+        fits_tile = all(max(page.rect.width,page.rect.height)*25.4/72 <= 180.001
+                        for page in document)
+    # Publish only complete output. Regular-size pages keep the legacy SVG/PNG
+    # artifacts, generated from the same strokes shown in the finished PDF.
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
+        work=Path(temp)
+        pdf=work/'stroke-preview.pdf'
+        report=render_handwritten_pdf(args.input,pdf,library,args.stroke_seed)
+        final=work/'complete'
+        if fits_tile:
+            pages=load_pdf(pdf)
+            write_artifacts(pages,final,args.pen_width)
+        else:
+            final.mkdir()
+        shutil.copyfile(pdf,final/'stroke-preview.pdf')
+        shutil.copyfile(pdf,final/'preview.pdf')
+        (final/'font-usage.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+        final.rename(args.output)
+    return {"output": str(args.output), "pages": len(report['pages']),
+            "font_usage":{"sources":report['uses'],"standard":report['standard'],"legacy":report['legacy']},
+            "preview_only":not fits_tile}
+
+
 def run(args):
     if args.command in ("inspect", "convert", "export"):
         font_path = getattr(args, 'personal_font', None)
         context = use_personal_font(json.loads(font_path.read_text())) if font_path else nullcontext()
-        with context:
-            pages = load_input(args.input)
+        use_default = (args.input.suffix.lower()=='.pdf' and not (args.standard_font or font_path))
+        library = StrokeLibrary(args.stroke_library, args.stroke_seed) if use_default or args.stroke_library else None
+        if args.command == 'convert' and use_default:
+            return convert_handwritten_pdf(args,library)
+        if library is not None:
+            context = use_registered_font(library)
+        if args.command == 'export' and use_default:
+            with open_pdf(args.input) as source:
+                if any(max(page.rect.width,page.rect.height)*25.4/72 > 180.001 for page in source):
+                    raise PlotNoteError("A1 mini export requires tile-sized pages; prepare the two A4 tiling passes first")
+            with tempfile.TemporaryDirectory() as temp:
+                pdf = Path(temp) / "stroke-preview.pdf"
+                render_handwritten_pdf(args.input, pdf, library, args.stroke_seed)
+                pages = load_pdf(pdf)
+        else:
+            with context:
+                pages = load_input(args.input)
+        font_stats = ({"font_usage": {"sources": dict(library.uses),
+                                      "standard": dict(library.standard), "legacy":dict(library.legacy)}} if library is not None else {})
         if args.command == "inspect":
-            return {"valid": True, "pages": [p.summary() for p in pages]}
+            return {"valid": True, "pages": [p.summary() for p in pages], **font_stats}
         if args.command == "convert":
             if not 0.05 <= args.pen_width <= 2:
                 raise PlotNoteError("Pen width must be 0.05..2 mm")
             return {
                 "output": str(write_artifacts(pages, args.output, args.pen_width)),
                 "pages": len(pages),
+                **font_stats,
             }
         return {
             "output": str(
@@ -154,6 +210,7 @@ def run(args):
                 )
             ),
             "pages": len(pages),
+            **font_stats,
         }
     if args.command == "profile":
         if args.action == "init":

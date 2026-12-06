@@ -4,6 +4,13 @@
 
 友人はノートをAgentへ渡し、A4の枚数・片面/両面・文字サイズなどを答えます。Agentが原稿を組み、**実際の筆記軌跡のPDF** を見せます。友人がOKした同じ版のPDFと印刷用ファイルをZIPへまとめ、所有者へ渡します。友人側ではプリンターへ接続しません。
 
+## 印刷デモ
+
+| 通常のプリンターで印刷 | Bambu Lab A1 miniでペン書き |
+| --- | --- |
+| [![通常のプリンターの印刷プレビュー](docs/media/paper-printer.gif)](docs/media/paper-printer.mp4) | [![A1 miniの筆記プレビュー](docs/media/a1-mini.gif)](docs/media/a1-mini.mp4) |
+| [全編を見る（約18秒）](docs/media/paper-printer.mp4) | [全編を見る（約25秒）](docs/media/a1-mini.mp4) |
+
 ## 入口
 
 | したいこと | 読むもの |
@@ -39,19 +46,17 @@ sh scripts/bootstrap.sh
   --output deliveries/example-note.zip
 ```
 
-## 変換器について
+## 手書き風のストロークPDFを作る
 
-日本語はKanjiVG、英数字・ギリシャ文字はHersheyの中心線を使い、文字の輪郭を二重になぞらず描きます。文字を抽出できるPDF、線で構成されたSVGに対応します。本人のGoodnotes軌跡から作った字庫を使う経路もあります。文字・図表・数式を正しく構造化する作業はAgentが行います。
+PDFの変換では、手書き風の配置と同梱字庫が既定です。公開字庫には Tomoe と Handwritten Stroke LOD 由来の **3,009種類・3,145字形**を収録しています。複数字形を使い分け、本文の文字サイズ・字間・行頭・折り返しを調整します。円形の箇条書きマーカーは筆記ストロークにし、回路図や数式の整列は優先して保ちます。旧筆跡は整形済みの2,752字形を予備として同梱し、登録済みの手書き字形と標準中心線の両方で描けない文字に使います。
 
 ```sh
-./plotnote doctor
-./plotnote fonts --check '三角関数 αβ ∫ √ x²'
-./plotnote inspect examples/japanese-note.pdf
-./plotnote convert examples/japanese-note.pdf -o jobs/input-preview
-./plotnote serve
+./plotnote convert input.pdf -o jobs/stroke-preview
 ```
 
-`PlotNote.command` はローカル画面を起動します。汎用画面と `plotnote export` は別寸法/別プロファイルも扱う開発用機能を含みます。**この所有者への新しい納品物は、固定プロファイルを強制する `scripts/prepare_handoff.py` を使います。** 初期の148mm角テンプレートを、現在のA4二回印刷の正本と混同しないでください。
+`stroke-preview.pdf` は実際の線で描いたプレビューです。`font-usage.json` には、標準字形・旧筆跡で補った文字と、A1 miniの固定描画窓から外れる文字の件数を記録します。180 × 180 mm以内のPDFではSVGや筆順プレビューも出力します。A4の実機用ファイルは、各面を2タイルに配置してから [固定の納品手順](docs/FRIEND_WORKFLOW.md) で生成・検証してください。
+
+標準中心線と元の文字配置を使う場合は `--standard-font`、手元の完成字庫を使う場合は `--stroke-library /path/to/library.json` を付けます。`--stroke-seed` を変更すると、別の再現可能な字形の組み合わせになります。公開字庫の出典は [第三者素材の表示](THIRD_PARTY_NOTICES.md) を参照してください。
 
 ## 実機の制約と確認状況
 
@@ -71,7 +76,7 @@ A4の各面を2回、両面なら計4回に分け、毎回紙を所定の端へ�
 .venv/bin/python -m pytest -q
 ```
 
-多くの原稿・字庫・実験履歴も共有用に保管しています。容量の大きい資料の復元と、履歴/現行データの区別は [FILE_MAP.md](docs/FILE_MAP.md) を読んでください。実機接続用の認証情報は含めません。
+公開字庫の利用に、旧アーカイブの復元は不要です。入力原本、筆記収集データ、接続情報は手元で管理してください。
 
 ## ライセンス
 

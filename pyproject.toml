@@ -19,7 +19,7 @@ plotnote = "plotnote.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-plotnote = ["data/*.json", "data/*.txt", "data/*.html"]
+plotnote = ["data/*.json", "data/*.json.gz", "data/*.txt", "data/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
