@@ -4,6 +4,13 @@
 
 友人はノートをAgentへ渡し、A4の枚数・片面/両面・文字サイズなどを答えます。Agentが原稿を組み、**実際の筆記軌跡のPDF** を見せます。友人がOKした同じ版のPDFと印刷用ファイルをZIPへまとめ、所有者へ渡します。友人側ではプリンターへ接続しません。
 
+## 印刷デモ
+
+| 通常のプリンターで印刷 | Bambu Lab A1 miniでペン書き |
+| --- | --- |
+| [![通常のプリンターの印刷プレビュー](docs/media/paper-printer.gif)](docs/media/paper-printer.mp4) | [![A1 miniの筆記プレビュー](docs/media/a1-mini.gif)](docs/media/a1-mini.mp4) |
+| [全編を見る（約18秒）](docs/media/paper-printer.mp4) | [全編を見る（約25秒）](docs/media/a1-mini.mp4) |
+
 ## 入口
 
 | したいこと | 読むもの |
