@@ -74,16 +74,27 @@ class StrokeLibrary:
             raise ValueError('Unknown stroke library')
         self.primary=data['primary']
         self.personal=data['personal_fallback']
+        self.bundled_legacy = path is None
         self.math=data.get('math',{})
         self.random=random.Random(seed)
         self.previous={}
         self.uses=Counter()
         self.standard=Counter()
+        self.legacy=Counter()
+
+    def legacy_variants(self, key):
+        if self.bundled_legacy:
+            self.bundled_legacy=False
+            directory=files('plotnote').joinpath('data')
+            for index in range(1,4):
+                shard=directory.joinpath(f'writer-legacy-{index}.json.gz')
+                self.personal.update(json.loads(gzip.decompress(shard.read_bytes())))
+        return self.personal.get(key)
 
     def pick(self,char,*,math_context=False):
         key=label_key(char)
         preferred=self.math.get(key) if math_context else None
-        entries=preferred or self.primary.get(key) or self.personal.get(key)
+        entries=preferred or self.primary.get(key)
         if entries and (unicodedata.category(key)[0] in 'PS' or key in '々〃'):
             current = [entry for entry in entries if entry['source']=='ipad-followup']
             entries = current or entries
@@ -110,7 +121,7 @@ class StrokeLibrary:
                 return [[[x+dx,y+dy],[x,y]]],entry['source']
             return entry['paths'],entry['source']
         alternates={'-':'−','"':'″','っ':'つ','ょ':'よ','。':'0','·':'.'}
-        if char in alternates and (alternates[char] in self.primary or alternates[char] in self.personal):
+        if char in alternates and alternates[char] in self.primary:
             paths,source=self.pick(alternates[char])
             self.uses[source]-=1
             self.uses['derived-handwriting']+=1
@@ -120,7 +131,7 @@ class StrokeLibrary:
             return fitted,'derived-handwriting'
         if char in SUPERSCRIPT or char in SUBSCRIPT:
             base=(SUPERSCRIPT if char in SUPERSCRIPT else SUBSCRIPT)[char]
-            if base in self.primary or base in self.personal:
+            if base in self.primary:
                 paths,source=self.pick(base)
                 self.uses[source]-=1
                 self.uses['derived-handwriting']+=1
@@ -128,7 +139,7 @@ class StrokeLibrary:
                 return [[(.2+.58*x,dy+.58*y) for x,y in trail] for trail in paths],'derived-handwriting'
         if char in '①②':
             base=str(ord(char)-ord('①')+1)
-            if base in self.primary or base in self.personal:
+            if base in self.primary:
                 paths,source=self.pick(base)
                 self.uses[source]-=1
                 self.uses['derived-handwriting']+=1
@@ -146,13 +157,22 @@ class StrokeLibrary:
         if char in explicit:
             self.uses['constructed-symbol']+=1
             return flatten(explicit[char],tolerance=.003),'constructed-symbol'
-        with use_standard_font():
-            paths=_standard_glyph_paths(char)
-        if not paths:
-            raise PlotNoteError(f'No available stroke glyph for {char!r}')
-        self.standard[char]+=1
-        self.uses['standard']+=1
-        return normalize(char,paths),'standard'
+        try:
+            with use_standard_font():
+                paths=_standard_glyph_paths(char)
+        except PlotNoteError:
+            paths=[]
+        if paths:
+            self.standard[char]+=1
+            self.uses['standard']+=1
+            return normalize(char,paths),'standard'
+        entries=self.legacy_variants(key)
+        if entries:
+            self.legacy[char]+=1
+            self.uses['legacy-ink']+=1
+            # This fallback never competes with the normal handwritten pool.
+            return entries[self.random.randrange(len(entries))]['paths'],'legacy-ink'
+        raise PlotNoteError(f'No available stroke glyph for {char!r}')
 
 
 def fingerprint(paths):

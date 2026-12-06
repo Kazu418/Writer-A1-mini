@@ -162,7 +162,7 @@ def convert_handwritten_pdf(args, library):
         (final/'font-usage.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
         final.rename(args.output)
     return {"output": str(args.output), "pages": len(report['pages']),
-            "font_usage":{"sources":report['uses'],"standard":report['standard']},
+            "font_usage":{"sources":report['uses'],"standard":report['standard'],"legacy":report['legacy']},
             "preview_only":not fits_tile}
 
 
@@ -188,7 +188,7 @@ def run(args):
             with context:
                 pages = load_input(args.input)
         font_stats = ({"font_usage": {"sources": dict(library.uses),
-                                      "standard": dict(library.standard)}} if library is not None else {})
+                                      "standard": dict(library.standard), "legacy":dict(library.legacy)}} if library is not None else {})
         if args.command == "inspect":
             return {"valid": True, "pages": [p.summary() for p in pages], **font_stats}
         if args.command == "convert":

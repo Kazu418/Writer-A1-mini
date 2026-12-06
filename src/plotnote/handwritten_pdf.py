@@ -223,7 +223,7 @@ def render(source,target,library,seed):
                 a,b,c,d=bounds(paths)
                 if not any(tile.contains(fitz.Rect(a-pen,b-pen,c+pen,d+pen)) for tile in allowed):
                     outside+=1
-                if kind in ('standard','constructed-symbol','derived-handwriting'):
+                if kind in ('standard','constructed-symbol','derived-handwriting','legacy-ink'):
                     fallbacks[(char,kind)]+=1
                 for trail in paths:
                     if len(trail)==1:
@@ -254,7 +254,7 @@ def render(source,target,library,seed):
         if len(proof)!=len(report) or any(page.get_text().strip() or page.get_images() or page.get_fonts()
                                          for page in proof):
             raise ValueError('Vector proof verification failed')
-    return dict(seed=seed,pages=report,uses=dict(library.uses),standard=dict(library.standard))
+    return dict(seed=seed,pages=report,uses=dict(library.uses),standard=dict(library.standard),legacy=dict(library.legacy))
 
 
 def main():
