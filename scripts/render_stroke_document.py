@@ -160,6 +160,24 @@ def replacements(page,library,rng,reflow):
                 yield char,source,placed,span['color'],min(.85,max(.36,size*.064))
 
 
+def list_bullets(page):
+    """Recognize small round vector markers immediately left of a text line."""
+    lines=[line for block in page.get_text('rawdict')['blocks'] if block['type']==0
+           for line in block['lines'] if line['spans']]
+    for drawing in page.get_drawings():
+        rect=drawing['rect']
+        fill=drawing.get('fill')
+        if (drawing['type']!='f' or not fill or max(fill)>.4 or not 1.8<=rect.width<=5.5
+                or abs(rect.width-rect.height)>.12 or not 4<=len(drawing['items'])<=24
+                or any(item[0]!='c' for item in drawing['items'])):
+            continue
+        center=(rect.y0+rect.y1)/2
+        if any(line['bbox'][1]+.2*line['spans'][0]['size'] < center < line['bbox'][3]
+               and .28*line['spans'][0]['size'] < line['bbox'][0]-rect.x1 < 1.5*line['spans'][0]['size']
+               for line in lines):
+            yield rect,fill
+
+
 def render(source,target,library,seed):
     report=[]
     fixed=json.loads((ROOT/'profiles/a1-mini-owner-v1.json').read_text())
@@ -171,13 +189,20 @@ def render(source,target,library,seed):
     with fitz.open(source) as document:
         for page in document:
             graphics=len(page.get_drawings())
+            bullets=list(list_bullets(page))
+            for rect,_ in bullets:
+                page.add_redact_annot(rect+(-.15,-.15,.15,.15),fill=False,cross_out=False)
+            if bullets:
+                page.apply_redactions(images=0,graphics=1,text=1)
+                if len(page.get_drawings())!=graphics-len(bullets):
+                    raise ValueError(f'Page {page.number+1}: bullet isolation changed other graphics')
             reflow=Counter()
             entries=list(replacements(page,library,random.Random(seed+page.number),reflow))
             if not entries:
                 raise ValueError(f'Page {page.number+1}: there is no selectable text')
             page.add_redact_annot(page.rect,fill=False,cross_out=False)
             page.apply_redactions(images=0,graphics=0,text=0)
-            if page.get_text().strip() or len(page.get_drawings())!=graphics:
+            if page.get_text().strip() or len(page.get_drawings())!=graphics-len(bullets):
                 raise ValueError(f'Page {page.number+1}: text replacement changed original graphics')
             shape=page.new_shape()
             fallbacks=Counter()
@@ -196,10 +221,23 @@ def render(source,target,library,seed):
                         trail=[(vx-.05,vy),(vx+.05,vy)]
                     shape.draw_polyline(trail)
                 shape.finish(color=color,width=line_width,lineCap=1,lineJoin=1,closePath=False)
+            mark_rng=random.Random(seed+10_000+page.number)
+            for rect,color in bullets:
+                paths,_=library.pick('・')
+                a,b,c,d=bounds(paths)
+                cx=(rect.x0+rect.x1)/2+mark_rng.uniform(-.30,.30)
+                cy=(rect.y0+rect.y1)/2+mark_rng.uniform(-.32,.32)
+                scale=mark_rng.uniform(.8,1.25)/max(c-a,d-b,.012)
+                for trail in paths:
+                    ink=[(cx+(x-(a+c)/2)*scale,cy+(y-(b+d)/2)*scale) for x,y in trail]
+                    if len(ink)==1:
+                        ink=[ink[0],(ink[0][0]+.1,ink[0][1])]
+                    shape.draw_polyline(ink)
+                shape.finish(color=color,width=mark_rng.uniform(1.0,1.35),lineCap=1,lineJoin=1,closePath=False)
             shape.commit()
             page.clean_contents(sanitize=True)
             report.append(dict(page=page.number+1,characters=len(entries),original_graphics=graphics,
-                               outside_owner_window=outside, changed_line_breaks=reflow['changed'], fallback=[
+                               outside_owner_window=outside, changed_line_breaks=reflow['changed'], handwritten_bullets=len(bullets), fallback=[
                                    dict(character=c,source=s,count=count) for (c,s),count in sorted(fallbacks.items())]))
         document.save(target,garbage=4,deflate=True)
     with fitz.open(target) as proof:
